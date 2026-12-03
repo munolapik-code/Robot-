@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Мой Робот — Винница</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background-color: #000000;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+            cursor: pointer;
+        }
+
+        /* Контейнер лица робота */
+        .face {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            transition: opacity 0.3s ease;
+        }
+
+        .face.hidden {
+            display: none;
+        }
+
+        /* Глаза */
+        .eyes {
+            display: flex;
+            gap: 60px;
+            margin-bottom: 35px;
+        }
+        .eye {
+            width: 65px;
+            height: 85px;
+            background-color: #ffffff;
+            border-radius: 35px;
+            box-shadow: 0 0 20px rgba(255, 255, 255, 0.7);
+            transition: all 0.25s ease;
+        }
+
+        /* Анимация моргания */
+        .eye.blink {
+            height: 6px;
+            margin-top: 40px;
+            border-radius: 3px;
+        }
+
+        /* Рот */
+        .mouth {
+            width: 50px;
+            height: 10px;
+            border-bottom: 6px solid #ffffff;
+            border-radius: 0 0 25px 25px;
+            box-shadow: 0 4px 15px rgba(255, 255, 255, 0.5);
+            transition: all 0.3s ease;
+        }
+
+        /* 1. Грусть (1-е нажатие) */
+        .face.sad .eye {
+            height: 65px;
+            border-radius: 35px 35px 15px 15px;
+            transform: rotate(-10deg);
+        }
+        .face.sad .eye.right {
+            transform: rotate(10deg);
+        }
+        .face.sad .mouth {
+            width: 55px;
+            height: 25px;
+            border-bottom: none;
+            border-top: 6px solid #ffffff;
+            border-radius: 30px 30px 0 0;
+            margin-top: 15px;
+        }
+
+        /* 2. Улыбка (2-е нажатие) */
+        .face.smile .eye {
+            height: 75px;
+            border-radius: 40px 40px 20px 20px;
+        }
+        .face.smile .mouth {
+            width: 80px;
+            height: 35px;
+            border-bottom: 8px solid #ffffff;
+            border-radius: 0 0 40px 40px;
+        }
+
+        /* 3. Счастье (когда гладят) */
+        .face.happy .eye {
+            background-color: transparent;
+            box-shadow: none;
+            border-top: 8px solid #ffffff;
+            border-radius: 50% 50% 0 0;
+            height: 40px;
+            margin-top: 25px;
+        }
+        .face.happy .mouth {
+            width: 90px;
+            height: 40px;
+            background-color: #ffffff;
+            border-radius: 10px 10px 45px 45px;
+        }
+
+        /* Экран поочередного показа времени и градусов (каждые 30 сек) */
+        .big-display {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            animation: popIn 0.35s ease;
+        }
+        .big-display.visible {
+            display: flex;
+        }
+        .city-label {
+            font-size: 18px;
+            letter-spacing: 3px;
+            text-transform: uppercase;
+            color: #888888;
+            margin-bottom: 12px;
+        }
+        .big-value {
+            font-size: 84px;
+            font-weight: 300;
+            color: #ffffff;
+            text-shadow: 0 0 25px rgba(255, 255, 255, 0.7);
+            line-height: 1;
+        }
+
+        @keyframes popIn {
+            from { opacity: 0; transform: scale(0.92); }
+            to { opacity: 1; transform: scale(1); }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Лицо робота -->
+    <div class="face" id="robotFace">
+        <div class="eyes">
+            <div class="eye left" id="eyeLeft"></div>
+            <div class="eye right" id="eyeRight"></div>
+        </div>
+        <div class="mouth" id="mouth"></div>
+    </div>
+
+    <!-- Экран времени и градусов -->
+    <div class="big-display" id="bigDisplay">
+        <div class="city-label" id="cityLabel">Вінниця</div>
+        <div class="big-value" id="bigValue">12:00</div>
+    </div>
+
+    <script>
+        const face = document.getElementById('robotFace');
+        const eyeLeft = document.getElementById('eyeLeft');
+        const eyeRight = document.getElementById('eyeRight');
+        const bigDisplay = document.getElementById('bigDisplay');
+        const cityLabel = document.getElementById('cityLabel');
+        const bigValue = document.getElementById('bigValue');
+
+        // Эмоции по клику: 0 - обычное лицо, 1 - грустный, 2 - улыбка
+        let clickEmotion = 0;
+        let isPetting = false;
+        let isShowingInfo = false; // Флаг, что сейчас на экране цифры
+        let petTimeout;
+
+        // 1. Моргание
+        function blink() {
+            if (!isPetting && !isShowingInfo) {
+                eyeLeft.classList.add('blink');
+                eyeRight.classList.add('blink');
+                setTimeout(() => {
+                    eyeLeft.classList.remove('blink');
+                    eyeRight.classList.remove('blink');
+                }, 180);
+            }
+            setTimeout(blink, Math.random() * 3500 + 2500);
+        }
+        setTimeout(blink, 2000);
+
+        // Применяем текущую эмоцию лица
+        function applyFaceEmotion() {
+            if (isShowingInfo) {
+                face.className = 'face hidden';
+                return;
+            }
+            face.className = 'face';
+            if (isPetting) {
+                face.classList.add('happy');
+            } else if (clickEmotion === 1) {
+                face.classList.add('sad');
+            } else if (clickEmotion === 2) {
+                face.classList.add('smile');
+            }
+        }
+
+        // 2. Нажатия на экран: 1-е -> грусть, 2-е -> улыбка, 3-е -> обычное
+        document.body.addEventListener('click', () => {
+            if (isPetting || isShowingInfo) return;
+
+            clickEmotion = (clickEmotion + 1) % 3;
+            applyFaceEmotion();
+        });
+
+        // 3. Поглаживание (счастливое лицо)
+        function handlePetting() {
+            if (isShowingInfo) return;
+
+            isPetting = true;
+            applyFaceEmotion();
+
+            clearTimeout(petTimeout);
+            petTimeout = setTimeout(() => {
+                isPetting = false;
+                applyFaceEmotion();
+            }, 1500);
+        }
+
+        document.body.addEventListener('mousemove', (e) => {
+            if (e.buttons === 1 || e.target.closest('.face')) {
+                handlePetting();
+            }
+        });
+
+        document.body.addEventListener('touchmove', () => {
+            handlePetting();
+        });
+
+        // 4. Автоматический показ каждые 30 секунд: Время -> Градусы -> Обычное лицо
+        function showTimeAndTempCycle() {
+            // Если в этот момент его гладят, подождем 3 секунды
+            if (isPetting) {
+                setTimeout(showTimeAndTempCycle, 3000);
+                return;
+            }
+
+            isShowingInfo = true;
+            face.className = 'face hidden';
+
+            // Шаг 1: Показываем время (Винница)
+            const now = new Date();
+            const timeString = now.toLocaleTimeString('uk-UA', {
+                timeZone: 'Europe/Kyiv',
+                hour: '2-digit',
+                minute: '2-digit'
+            });
+            cityLabel.textContent = 'Україна • Вінниця';
+            bigValue.textContent = timeString;
+            bigDisplay.classList.add('visible');
+
+            // Шаг 2: Через 3 секунды показываем выдуманные градусы
+            setTimeout(() => {
+                const fakeTemp = Math.floor(Math.random() * 35) - 5; // от -5 до +29
+                const sign = fakeTemp > 0 ? '+' : '';
+                cityLabel.textContent = 'Температура';
+                bigValue.textContent = `${sign}${fakeTemp}°`;
+            }, 3000);
+
+            // Шаг 3: Еще через 3 секунды возвращаем обычное лицо
+            setTimeout(() => {
+                isShowingInfo = false;
+                clickEmotion = 0; // Возвращаем именно в обычное спокойное лицо
+                bigDisplay.classList.remove('visible');
+                applyFaceEmotion();
+            }, 6000);
+        }
+
+        // Запускаем цикл каждые 30 секунд
+        setInterval(showTimeAndTempCycle, 30000);
+    </script>
+</body>
+</html>
